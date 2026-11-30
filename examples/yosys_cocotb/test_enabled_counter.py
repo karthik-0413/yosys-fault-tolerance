@@ -36,6 +36,28 @@ async def counts_holds_wraps_and_resets(dut):
     await cycle(reset=0, enable=1, expected=1, previous=0)
 
 
+def run_simulation(source, build_dir, test_module, cell_library=None):
+    sources = [source]
+    if cell_library:
+        sources.append(cell_library)
+
+    runner = get_runner("icarus")
+    runner.build(
+        sources=sources,
+        hdl_toplevel="enabled_counter",
+        build_dir=build_dir,
+        timescale=("1ns", "1ps"),
+        always=True,
+    )
+    result = runner.test(
+        hdl_toplevel="enabled_counter",
+        test_module=test_module,
+    )
+    tests, failures = get_results(result)
+    if tests != 1 or failures:
+        raise SystemExit(f"Expected one passing cocotb test, got {tests} tests and {failures} failures")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run the same cocotb test on RTL or a netlist.")
     parser.add_argument("source", type=Path)
@@ -43,22 +65,4 @@ if __name__ == "__main__":
     parser.add_argument("--cell-library", type=Path)
     args = parser.parse_args()
 
-    sources = [args.source]
-    if args.cell_library:
-        sources.append(args.cell_library)
-
-    runner = get_runner("icarus")
-    runner.build(
-        sources=sources,
-        hdl_toplevel="enabled_counter",
-        build_dir=args.build_dir,
-        timescale=("1ns", "1ps"),
-        always=True,
-    )
-    result = runner.test(
-        hdl_toplevel="enabled_counter",
-        test_module="test_enabled_counter",
-    )
-    tests, failures = get_results(result)
-    if tests != 1 or failures:
-        raise SystemExit(f"Expected one passing cocotb test, got {tests} tests and {failures} failures")
+    run_simulation(args.source, args.build_dir, "test_enabled_counter", args.cell_library)
