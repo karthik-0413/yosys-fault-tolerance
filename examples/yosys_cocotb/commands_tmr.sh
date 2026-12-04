@@ -19,9 +19,11 @@ yosys-config --build "$plugin" tmr.cc
 yosys -l "$output_dir/synth.log" -m "$plugin" -p "
     read_liberty -lib \"$liberty\"
     read_verilog -sv \"$example_dir/enabled_counter.sv\"
-    hierarchy -check -top enabled_counter
+    synth -top enabled_counter -noabc -run begin:check
     tmr enabled_counter
-    synth -top enabled_counter -noabc
+    techmap enabled_counter
+    opt -fast enabled_counter
+    synth -top enabled_counter -noabc -run check:
     dfflibmap -liberty \"$liberty\"
     abc -liberty \"$liberty\"
     clean

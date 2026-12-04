@@ -36,7 +36,7 @@ async def counts_holds_wraps_and_resets(dut):
     await cycle(reset=0, enable=1, expected=1, previous=0)
 
 
-def run_simulation(source, build_dir, test_module, cell_library=None):
+def run_simulation(source, build_dir, test_module, cell_library=None, *, hdl_toplevel="enabled_counter"):
     sources = [source]
     if cell_library:
         sources.append(cell_library)
@@ -44,13 +44,13 @@ def run_simulation(source, build_dir, test_module, cell_library=None):
     runner = get_runner("icarus")
     runner.build(
         sources=sources,
-        hdl_toplevel="enabled_counter",
+        hdl_toplevel=hdl_toplevel,
         build_dir=build_dir,
         timescale=("1ns", "1ps"),
         always=True,
     )
     result = runner.test(
-        hdl_toplevel="enabled_counter",
+        hdl_toplevel=hdl_toplevel,
         test_module=test_module,
     )
     tests, failures = get_results(result)
