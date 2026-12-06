@@ -1,5 +1,10 @@
 """Test addition and inject single-bit faults into the mapped sum register."""
 
+# The test first checks every possible pair of inputs adds correctly,
+# and then, unless it's the RTL setup, for each lane, every possible sum, and
+# every flip-flop, it loads that sum, flips that one bit, and checks the output is
+# wrong in baseline but still correct with TMR.
+
 import argparse
 import os
 from pathlib import Path
@@ -52,8 +57,10 @@ async def adds_and_checks_faults(dut):
         ]
         assert len(flops) == width, f"{lane._name}: expected {width} sum flip-flops"
 
+        # Biggest sum is 15 + 15 = 30, so go from 0 to 31
         for value in range(2 * max_operand + 1):
             flipped_bits = set()
+            # Do injection for each flop (5)
             for flop in flops:
                 a = min(value, max_operand)
                 await load_sum(a, value - a)
@@ -94,9 +101,9 @@ if __name__ == "__main__":
     output = example.parents[1] / "build/yosys_adder" / args.setup
     os.environ["ADDER_TEST_SETUP"] = args.setup
     if args.setup == "rtl":
-        source = example / "registered_adder.sv"
+        source = example / "adder.sv"
         library = None
     else:
         source = output / "adder_netlist.v"
         library = example / "yosys_cells/cmos_cells.v"
-    run_simulation(source, output / "sim", "test_adder", library, hdl_toplevel="registered_adder")
+    run_simulation(source, output / "sim", "test_adder", library, hdl_toplevel="adder")

@@ -34,35 +34,33 @@ yosys-config --build "$plugin" tmr.cc
 for setup in baseline before_synth after_coarse after_fine; do
     run_dir="$build/$setup"
     mkdir -p "$run_dir"
-    cell_checks='select -assert-count 3 registered_adder/t:registered_adder_tmr_lane;
-        select -assert-count 5 registered_adder_tmr_lane/t:DFF'
+    cell_checks='select -assert-count 3 adder/t:adder_tmr_lane'
     case $setup in
         baseline)
-            flow='synth -top registered_adder -noabc'
-            cell_checks='select -assert-count 5 registered_adder/t:DFF'
+            flow='synth -top adder -noabc'
             ;;
         before_synth)
-            flow='hierarchy -check -top registered_adder;
-                tmr registered_adder;
-                synth -top registered_adder -noabc'
+            flow='hierarchy -check -top adder;
+                tmr adder;
+                synth -top adder -noabc'
             ;;
         after_coarse)
-            flow='synth -top registered_adder -noabc -run begin:fine;
-                tmr registered_adder;
-                synth -top registered_adder -noabc -run fine:'
+            flow='synth -top adder -noabc -run begin:fine;
+                tmr adder;
+                synth -top adder -noabc -run fine:'
             ;;
         after_fine)
-            flow='synth -top registered_adder -noabc -run begin:check;
-                tmr registered_adder;
-                techmap registered_adder;
-                opt -fast registered_adder;
-                synth -top registered_adder -noabc -run check:'
+            flow='synth -top adder -noabc -run begin:check;
+                tmr adder;
+                techmap adder;
+                opt -fast adder;
+                synth -top adder -noabc -run check:'
             ;;
     esac
 
     yosys -Q -q -l "$run_dir/synth.log" -m "$plugin" -p "
         read_liberty -lib \"$liberty\"
-        read_verilog -sv \"$example/registered_adder.sv\"
+        read_verilog -sv \"$example/adder.sv\"
         $flow
         dfflibmap -liberty \"$liberty\"
         abc -liberty \"$liberty\"

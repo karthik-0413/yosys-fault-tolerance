@@ -22,17 +22,18 @@ void add_majority_voter(RTLIL::Module *module, RTLIL::Wire *output,
     module->addOr(NEW_ID, ab_or_ac, bc, output);
 }
 
+// In yosys, every command is called a pass (inherited from the Pass class)
 struct TmrPass : Pass {
     TmrPass() : Pass("tmr", "triplicate the top module and vote its outputs") {}
 
     void help() override
     {
         log("\n");
-        log("    tmr <top-module>\n");
+        log("tmr <top-module>\n");
         log("\n");
-        log("After hierarchy -check -top <top-module>, wrap that top module with\n");
-        log("three replicas that share inputs and vote each output bit. Run before\n");
-        log("technology mapping. The wrapper keeps the original top name and ports.\n");
+        log("Wrap that top module with\n");
+        log("three replicas that share inputs and vote each output bit.\n");
+        log("The wrapper keeps the original top name and ports.\n");
         log("The top must have fixed parameters and no bidirectional ports.\n");
         log("\n");
     }

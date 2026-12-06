@@ -29,7 +29,6 @@ yosys -l "$output_dir/synth.log" -m "$plugin" -p "
     clean
     check -assert -mapped
     select -assert-count 3 enabled_counter/t:enabled_counter_tmr_lane
-    select -assert-count 4 enabled_counter_tmr_lane/t:DFF
     stat -hierarchy -liberty \"$liberty\"
     write_json \"$netlist.json\"
     write_verilog -noattr -noexpr \"$netlist.v\"

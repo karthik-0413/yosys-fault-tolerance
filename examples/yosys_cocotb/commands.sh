@@ -15,6 +15,7 @@ python=build/yosys_cocotb/venv/bin/python
 "$python" examples/yosys_cocotb/test_enabled_counter.py \
     examples/yosys_cocotb/enabled_counter.sv --build-dir build/yosys_demo/rtl_sim
 
+# clean - removes leftover wire/cells
 yosys -p "
     read_liberty -lib \"$liberty\"
     read_verilog -sv examples/yosys_cocotb/enabled_counter.sv

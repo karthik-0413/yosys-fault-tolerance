@@ -1,4 +1,4 @@
-module registered_adder (
+module adder (
     input  logic       clk,
     input  logic       enable,
     input  logic [3:0] a,

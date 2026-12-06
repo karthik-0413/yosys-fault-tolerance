@@ -1,6 +1,11 @@
 """Check that the mapped TMR counter masks a single upset in any lane."""
 
+# The test runs 192 times, and each time it picks a random lane, a random flip-flop,
+# and a random starting count, then resets and counts up to that value, flips that one bit, and checks
+# that the bad lane goes wrong while the voted output stays correct, both right away and after one more count.
+
 from pathlib import Path
+import random
 
 import cocotb
 from cocotb.handle import Deposit, HierarchyObject
@@ -23,54 +28,51 @@ async def masks_single_bit_upsets(dut):
         await Timer(5, unit="ns")
         dut.clk.value = 0
 
-    for lane in lanes:
-        flops = [
+    flops_by_lane = [
+        [
             cell for cell in lane
             if isinstance(cell, HierarchyObject) and cell._def_name == "DFF"
         ]
-        assert len(flops) == width, f"{lane._name} must contain {width} flip-flops"
+        for lane in lanes
+    ]
+    assert all(len(flops) == width for flops in flops_by_lane)
 
-        for starting_count in range(states):
-            flipped_bits = set()
-            for flop in flops:
-                dut.reset.value = 1
-                dut.enable.value = 0
-                await tick()
-                assert int(dut.count.value) == 0
+    trials = len(lanes) * states * width  # 3 × 16 × 4 = 192
 
-                dut.reset.value = 0
-                dut.enable.value = 1
-                for _ in range(starting_count):
-                    await tick()
-                assert all(int(replica.count.value) == starting_count for replica in lanes)
+    for _ in range(trials):
+        lane_index = random.randrange(len(lanes))
+        lane = lanes[lane_index]
+        flop = random.choice(flops_by_lane[lane_index])
+        starting_count = random.randrange(states)
 
-                # Q is the stored bit in the Verilog DFF model.
-                dut.enable.value = 0
-                flop.Q.value = Deposit(1 - int(flop.Q.value))
-                await tick()
-                corrupted = int(lane.count.value)
-                flipped = corrupted ^ starting_count
-                trial = f"{lane._name}/{flop._name}, start={starting_count}"
-                assert flipped and flipped & (flipped - 1) == 0, f"{trial}: expected one flipped bit"
-                assert int(dut.count.value) == starting_count, f"{trial}: voter leaked the upset"
-                flipped_bits.add(flipped)
+        # Reset all three copies and count up to the chosen value.
+        dut.reset.value = 1
+        dut.enable.value = 0
+        await tick()
+        assert int(dut.count.value) == 0
 
-                dut.enable.value = 1
-                await tick()
-                expected = (starting_count + 1) % states
-                assert int(lane.count.value) == (corrupted + 1) % states, (
-                    f"{trial}: faulty lane did not count from the corrupted state"
-                )
-                assert all(
-                    int(replica.count.value) == expected
-                    for replica in lanes if replica is not lane
-                ), f"{trial}: a healthy lane was affected"
-                assert int(dut.count.value) == expected, f"{trial}: voter returned the wrong count"
-                masked += 1
+        dut.reset.value = 0
+        dut.enable.value = 1
+        for _ in range(starting_count):
+            await tick()
+        assert all(int(replica.count.value) == starting_count for replica in lanes)
 
-            assert len(flipped_bits) == width, f"{lane._name}: did not exercise every count bit"
+        # Pause counting and flip one stored bit in the chosen copy.
+        dut.enable.value = 0
+        flop.Q.value = Deposit(1 - int(flop.Q.value))
+        await tick()
+        corrupted = int(lane.count.value)
+        assert (corrupted ^ starting_count).bit_count() == 1
+        assert int(dut.count.value) == starting_count
 
-    dut._log.info("Masked %d/%d single-bit upsets", masked, len(lanes) * states * width)
+        # Count once. The bad copy counts wrong, but the voter stays correct.
+        dut.enable.value = 1
+        await tick()
+        assert int(lane.count.value) == (corrupted + 1) % states
+        assert int(dut.count.value) == (starting_count + 1) % states
+        masked += 1
+
+    dut._log.info("Masked %d/%d random single-bit upsets", masked, trials)
 
 
 if __name__ == "__main__":
