@@ -21,6 +21,7 @@ yosys -l "$output_dir/synth.log" -m "$plugin" -p "
     read_verilog -sv \"$example_dir/enabled_counter.sv\"
     synth -top enabled_counter -noabc -run begin:check
     tmr enabled_counter
+    show -format svg -viewer none -prefix build/yosys_tmr/enabled_counter_tmr enabled_counter
     techmap enabled_counter
     opt -fast enabled_counter
     synth -top enabled_counter -noabc -run check:

@@ -38,23 +38,27 @@ for setup in baseline before_synth after_coarse after_fine; do
     case $setup in
         baseline)
             flow='synth -top adder -noabc'
+            cell_checks='select -assert-count 0 adder/t:adder_tmr_lane'
             ;;
         before_synth)
-            flow='hierarchy -check -top adder;
+            flow="hierarchy -check -top adder;
                 tmr adder;
-                synth -top adder -noabc'
+                show -format svg -viewer none -prefix $run_dir/adder_tmr adder;
+                synth -top adder -noabc"
             ;;
         after_coarse)
-            flow='synth -top adder -noabc -run begin:fine;
+            flow="synth -top adder -noabc -run begin:fine;
                 tmr adder;
-                synth -top adder -noabc -run fine:'
+                show -format svg -viewer none -prefix $run_dir/adder_tmr adder;
+                synth -top adder -noabc -run fine:"
             ;;
         after_fine)
-            flow='synth -top adder -noabc -run begin:check;
+            flow="synth -top adder -noabc -run begin:check;
                 tmr adder;
+                show -format svg -viewer none -prefix $run_dir/adder_tmr adder;
                 techmap adder;
                 opt -fast adder;
-                synth -top adder -noabc -run check:'
+                synth -top adder -noabc -run check:"
             ;;
     esac
 

@@ -1,7 +1,7 @@
 """Inject single-bit upsets into the RTL counter's stored count."""
 
+from itertools import product
 from pathlib import Path
-import random 
 
 import cocotb
 from cocotb.handle import Deposit
@@ -23,10 +23,8 @@ async def single_bit_upsets(dut):
         await Timer(5, unit="ns")
         dut.clk.value = 0
 
-    # For every possible count value, flip each of its 4 bits, one at a time
-    for _ in range(64):
-        starting_count = random.randrange(states)
-        bit = random.randrange(width)
+    # Try every starting count with each bit flipped once.
+    for starting_count, bit in product(range(states), range(width)):
 
         # Reset the counter, then count up to the chosen starting value.
         dut.reset.value = 1
@@ -44,14 +42,14 @@ async def single_bit_upsets(dut):
         corrupted_count = starting_count ^ (1 << bit)
         dut.count.value = Deposit(corrupted_count)
         await tick()
-        assert int(dut.count.value) == corrupted_count
+        assert int(dut.count.value) == corrupted_count  # 6
 
         # Count once and check that the fault changed the answer.
         dut.enable.value = 1
         await tick()
-        actual = int(dut.count.value)
-        assert actual == (corrupted_count + 1) % states
-        assert actual != (starting_count + 1) % states
+        actual = int(dut.count.value)   # 7
+        assert actual == (corrupted_count + 1) % states # 7 == (6 + 1) % 16?
+        assert actual != (starting_count + 1) % states # 7 != (5 + 1) % 16?
         observed_faults += 1
 
         dut.reset.value = 1

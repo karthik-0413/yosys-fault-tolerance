@@ -47,12 +47,12 @@ struct TmrPass : Pass {
 
         const auto top_name = RTLIL::escape_id(args[1]);
         auto *lane_module = design->module(top_name);
-        if (!lane_module || lane_module->get_blackbox_attribute() ||
-            design->top_module() != lane_module)
+        if (!lane_module || lane_module->get_blackbox_attribute() || design->top_module() != lane_module)
             log_cmd_error("Run hierarchy -check -top %s before tmr.\n", args[1].c_str());
         if (!lane_module->avail_parameters.empty())
             log_cmd_error("TMR requires a top module without exposed parameters.\n");
-
+        
+        // Does design have output to vote
         bool has_output = false;
         for (const auto &name : lane_module->ports) {
             const auto *port = lane_module->wire(name);
@@ -71,7 +71,8 @@ struct TmrPass : Pass {
                 if (cell->type == lane_module->name)
                     log_cmd_error("TMR requires a top module that is not instantiated elsewhere.\n");
 
-        // Keep the original implementation as a child shared by three instances.
+        // OG module renamed with *_tmr_lane and new wrapper is made with old top name
+            // Wrapper holds three copies and the voter
         design->rename(lane_module, lane_name);
         lane_module->attributes.erase(ID::top);
         auto *wrapper = design->addModule(top_name);
@@ -80,8 +81,8 @@ struct TmrPass : Pass {
         const std::array<const char *, 3> lane_names = {"\\lane_a", "\\lane_b", "\\lane_c"};
         std::array<RTLIL::Cell *, 3> replicas;
         for (size_t i = 0; i < replicas.size(); ++i) {
-            auto *replica = wrapper->addCell(design->twines().add(lane_names[i]), lane_module->name);
-            // Preserve all three instances through synthesis and logic mapping.
+            auto *replica = wrapper->addCell(design->twines().add(lane_names[i]), lane_module->name);   // enabled_counter_tmr_lane lane_a ()
+            // Preserve all three instances through synthesis and logic mapping. The keep settings tell Yosys to preserve the instances and their module boundaries.
             replica->set_bool_attribute(ID::keep);
             replica->set_bool_attribute(ID::keep_hierarchy);
             replicas[i] = replica;
