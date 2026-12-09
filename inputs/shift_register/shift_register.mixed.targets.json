@@ -1,0 +1,14 @@
+{
+  "netlist": "shift_register/shift_register.v",
+  "top": "shift_register",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "shift_register/test_shift_register.py",
+  "reset": { "port": "reset", "active_level": 1 },
+  "targets": [
+    { "mitigation": "parity", "flip_flops": [["_62_"], ["_63_"]] },
+    { "mitigation": "ecc", "flip_flops": [["_64_"], ["_65_"]] },
+    { "mitigation": "dmr", "flip_flops": [["_66_"]] },
+    { "mitigation": "tmr", "flip_flops": [["_67_"]] }
+  ]
+}
