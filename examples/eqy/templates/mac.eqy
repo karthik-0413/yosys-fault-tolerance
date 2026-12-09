@@ -1,0 +1,12 @@
+[gold]
+read_verilog inputs/cells/cmos_cells.v inputs/mac/mac.v
+prep -top mac -flatten
+
+[gate]
+read_verilog inputs/cells/cmos_cells.v build/mac_benchmark/parity_cpp/hardened.v
+delete -output mac/w:error
+prep -top mac -flatten
+
+[strategy simple]
+use sat
+depth 5

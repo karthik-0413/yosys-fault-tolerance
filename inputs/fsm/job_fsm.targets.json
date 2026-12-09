@@ -1,0 +1,11 @@
+{
+  "netlist": "fsm/job_fsm.v",
+  "top": "job_fsm",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "fsm/test_fsm.py",
+  "reset": { "port": "reset", "active_level": 1 },
+  "targets": [
+    { "mitigation": "parity", "flip_flops": [["_40_"], ["_41_"]] }
+  ]
+}

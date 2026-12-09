@@ -1,0 +1,12 @@
+[gold]
+read_verilog inputs/cells/cmos_cells.v inputs/counter/enabled_counter.v
+prep -top enabled_counter -flatten
+
+[gate]
+read_verilog inputs/cells/cmos_cells.v build/counter_benchmark/parity_cpp/hardened.v
+delete -output enabled_counter/w:error
+prep -top enabled_counter -flatten
+
+[strategy simple]
+use sat
+depth 5

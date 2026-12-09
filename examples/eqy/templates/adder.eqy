@@ -1,0 +1,12 @@
+[gold]
+read_verilog inputs/cells/cmos_cells.v inputs/adder/adder.v
+prep -top adder -flatten
+
+[gate]
+read_verilog inputs/cells/cmos_cells.v build/adder_benchmark/hardened.v
+delete -output adder/w:error
+prep -top adder -flatten
+
+[strategy simple]
+use sat
+depth 5

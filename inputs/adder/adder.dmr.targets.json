@@ -1,0 +1,11 @@
+{
+  "netlist": "adder/adder.v",
+  "top": "adder",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "adder/test_adder.py",
+  "reset": { "port": "reset", "active_level": 1 },
+  "targets": [
+    { "mitigation": "dmr", "flip_flops": [["_116_"], ["_117_"], ["_118_"], ["_119_"], ["_120_"]] }
+  ]
+}

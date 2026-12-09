@@ -1,0 +1,14 @@
+[gold]
+read_verilog inputs/cells/cmos_cells.v inputs/flattened/two_counters.v
+prep -top two_counters -flatten
+rename -hide
+
+[gate]
+read_verilog inputs/cells/cmos_cells.v build/flattened_benchmark/hardened.v
+delete -output two_counters/w:error
+prep -top two_counters -flatten
+rename -hide
+
+[strategy simple]
+use sat
+depth 5

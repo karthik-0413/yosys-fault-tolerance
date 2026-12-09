@@ -1,0 +1,18 @@
+{
+  "netlist": "adder/adder.v",
+  "top": "adder",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "adder/test_adder.py",
+  "reset": {
+    "port": "reset",
+    "active_level": 1
+  },
+  "targets": [
+    { "flip_flops": [["_116_"]] },
+    { "flip_flops": [["_117_"]] },
+    { "flip_flops": [["_118_"]] },
+    { "flip_flops": [["_119_"]] },
+    { "flip_flops": [["_120_"]] }
+  ]
+}

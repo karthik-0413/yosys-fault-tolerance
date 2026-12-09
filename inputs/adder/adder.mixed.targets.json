@@ -1,0 +1,14 @@
+{
+  "netlist": "adder/adder.v",
+  "top": "adder",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "adder/test_adder.py",
+  "reset": { "port": "reset", "active_level": 1 },
+  "targets": [
+    { "mitigation": "parity", "flip_flops": [["_116_"], ["_117_"]] },
+    { "mitigation": "dmr", "flip_flops": [["_118_"]] },
+    { "mitigation": "tmr", "flip_flops": [["_119_"]] },
+    { "mitigation": "ecc", "flip_flops": [["_120_"]] }
+  ]
+}
