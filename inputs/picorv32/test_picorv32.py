@@ -79,6 +79,7 @@ async def runs_program_and_checks_mixed_protections(dut):
             if valid:
                 address = int(dut.mem_addr.value)
                 strobe = int(dut.mem_wstrb.value)
+                # CPU stores some data to memory, or fetches an instruction, or reads data from memory.
                 if strobe:
                     assert strobe == 0b1111, f"Unexpected byte enables at {address:#x}"
                     word = int(dut.mem_wdata.value)
@@ -92,40 +93,48 @@ async def runs_program_and_checks_mixed_protections(dut):
                     assert address in memory, f"Unexpected data read at {address:#x}"
                     dut.mem_rdata.value = memory[address]
             await tick()
-            assert int(dut.trap.value) == 0, "PicoRV32 trapped"
+            assert int(dut.trap.value) == 0, "PicoRV32 trapped"     # CPU didnt crash
             if error is not None:
-                assert int(error.value) == expect_error
+                assert int(error.value) == expect_error     # What we expect to see in the error signal
             if stores == EXPECTED_STORES:
-                return
+                return      # Both stores done properly, so the program finished successfully
         raise AssertionError(f"Program timed out after stores {stores}")
 
     async def check_fault(label, output, victims, changed_bits, *, finish_program=False):
         await wait_for_first_fetch()
-        expected = int(output.value) ^ changed_bits
+        expected = int(output.value) ^ changed_bits     # Predict what the output should be after the flip
         flipped = [(victim, 1 - int(victim.value)) for victim in victims]
         for victim, value in flipped:
-            victim.value = Deposit(value)
+            victim.value = Deposit(value)   # Flip each victim to the opposite value
         await Timer(2, unit="ns")
         for victim, value in flipped:
-            assert int(victim.value) == value, f"Fault did not reach {victim._path}"
-        assert int(output.value) == expected, label
-        if error is not None:
-            if finish_program:
-                await run_program(expect_error=True)
-            else:
+            assert int(victim.value) == value, f"Fault did not reach {victim._path}"    # Did the flip actually happen?
+        assert int(output.value) == expected, label     # Does output match predicted value after flip?
+        if error is not None:   # if there is an error signal, check that it is set when we expect it to be
+            if finish_program:  # fault was fixed
+                await run_program(expect_error=True)    # Run the program to completion, expecting an error to be raised
+            else:   # fault was not fixed
                 await tick()
-                assert int(error.value) == 1, label
+                assert int(error.value) == 1, label   # Check that the error signal is set
         dut._log.info("%s passed (%s)", label, ", ".join(victim._path for victim in victims))
 
+    # Normal run
     await wait_for_first_fetch()
     await run_program(expect_error=False)
 
+    # Parity test - flip the parity-protected FF and check that the error signal is set
     await check_fault("Parity original", dut.trap, [dut[parity_target].Q], 1)
+    # DMR test - flip the DMR-protected FF and check that the error signal is set
+        # 1 << 2 is the bitmask for the DMR-protected FF, which is the 3rd bit (bit index 2)
     await check_fault("DMR original", dut.reg_next_pc, [dut[dmr_target].Q], 1 << 2)
+    # TMR test - flip the TMR-protected FF and check that the error signal is set
+        # 1 << 0 is the bitmask for the TMR-protected FF, which is the 1st bit (bit index 0)
     await check_fault(
         "TMR original", dut.mem_valid, [dut[tmr_target].Q], int(report is None),
         finish_program=True,
     )
+    
+    # Flip each ECC-protected FF and check that the error signal is set
     ecc_sites = [(dut[name].Q, 1 << bit) for bit, name in enumerate(targets["ecc"])]
     for victim, mask in ecc_sites:
         await check_fault(
@@ -133,18 +142,22 @@ async def runs_program_and_checks_mixed_protections(dut):
             finish_program=True,
         )
 
+    # Hardened part only
     if report is not None:
         dmr_replica = dut[report["dmr_replicas"][dmr_target]]
+        # DMR test - flip the DMR-protected FF and check that the error signal is set.
         await check_fault("DMR replica", dut.reg_next_pc, [dmr_replica], 0, finish_program=True)
         for name in report["tmr_replicas"][tmr_target]:
             await check_fault("TMR replica", dut.mem_valid, [dut[name]], 0, finish_program=True)
 
         [ecc_group] = report["ecc_groups"]
         assert ecc_group["targets"] == targets["ecc"]
+        # Adding the check bits to the list of ECC sites to test double-bit flips
         for name in ecc_group["check_bits"]:
             victim = dut[name]
             await check_fault("ECC check bit", dut.mem_state, [victim], 0, finish_program=True)
             ecc_sites.append((victim, 0))
+        # Test double-bit flips for ECC-protected FFs. The OR is used to combine the bitmasks of the two flipped bits.
         for (first, first_mask), (second, second_mask) in combinations(ecc_sites, 2):
             await check_fault("ECC double-bit", dut.mem_state, [first, second], first_mask | second_mask)
 
