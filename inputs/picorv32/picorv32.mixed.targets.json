@@ -1,0 +1,15 @@
+{
+  "netlist": "picorv32/picorv32.v",
+  "top": "picorv32",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "picorv32/test_picorv32.py",
+  "eqy_match_internal": true,
+  "reset": { "port": "resetn", "active_level": 0 },
+  "targets": [
+    { "mitigation": "parity", "flip_flops": [["_23436_"]] },
+    { "mitigation": "dmr", "flip_flops": [["_23375_"]] },
+    { "mitigation": "ecc", "flip_flops": [["_23316_"], ["_23317_"]] },
+    { "mitigation": "tmr", "flip_flops": [["_23349_"]] }
+  ]
+}

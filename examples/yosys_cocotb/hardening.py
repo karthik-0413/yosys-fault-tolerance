@@ -159,7 +159,7 @@ def render_schematic(schematic, env):
         subprocess.run(["dot", "-Ktwopi", "-Gsplines=line", *output], env=env, check=True)
 
 
-def write_eqy_config(top, netlist, hardened, liberty, models):
+def write_eqy_config(top, netlist, hardened, liberty, models, *, match_internal=False):
     config = Path("examples/eqy") / f"{quote(top, safe='')}.eqy"
     config.parent.mkdir(parents=True, exist_ok=True)
 
@@ -175,9 +175,11 @@ def write_eqy_config(top, netlist, hardened, liberty, models):
             f"-ignore_buses {liberty_path}\n"
         )
 
+    hide_names = "rename -hide w:_*" if match_internal else "rename -hide"
+    collect = "" if match_internal else f"[collect {top}]\ngroup *\n\n"
     prepare = f"""hierarchy -simcheck -purge_lib -top {top}
 prep -top {top} -flatten
-rename -hide"""
+{hide_names}"""
 
     config.write_text(f"""[gold]
 {library}{read_verilog([*models, netlist])}
@@ -188,10 +190,7 @@ rename -hide"""
 delete -output {top}/w:error
 {prepare}
 
-[collect {top}]
-group *
-
-[strategy simple]
+{collect}[strategy simple]
 use sat
 depth 5
 """)
@@ -273,6 +272,9 @@ def main():
         test_files = [input_file(name, "cocotb_test") for name in test_names]
         if any(path.suffix != ".py" for path in test_files):
             raise ValueError("cocotb_test must point to Python files")
+        match_internal = manifest.get("eqy_match_internal", False)
+        if not isinstance(match_internal, bool):
+            raise ValueError("eqy_match_internal must be a boolean")
 
         if benchmark:
             reports = Path(f"build/{benchmark}_benchmark")
@@ -328,7 +330,7 @@ def main():
         if args.visuals:
             report = json.loads(Path(env["REPORT"]).read_text())
             env["SCHEMATIC_MODULES"] = "\n".join(instance["module"] for instance in report.get("instances", []))
-        eqy_config = write_eqy_config(top, netlist, hardened, liberty, models)
+        eqy_config = write_eqy_config(top, netlist, hardened, liberty, models, match_internal=match_internal)
         print(f"EQY config saved in {eqy_config}", flush=True)
 
         if test_files:
