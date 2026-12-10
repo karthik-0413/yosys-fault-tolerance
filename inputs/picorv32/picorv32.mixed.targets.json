@@ -7,9 +7,9 @@
   "eqy_match_internal": true,
   "reset": { "port": "resetn", "active_level": 0 },
   "targets": [
-    { "mitigation": "parity", "flip_flops": [["_23436_"]] },
-    { "mitigation": "dmr", "flip_flops": [["_23375_"]] },
-    { "mitigation": "ecc", "flip_flops": [["_23316_"], ["_23317_"]] },
-    { "mitigation": "tmr", "flip_flops": [["_23349_"]] }
+    { "mitigation": "parity", "flip_flops": [["_23380_"]] },
+    { "mitigation": "dmr", "flip_flops": [["_23200_"]] },
+    { "mitigation": "ecc", "flip_flops": [["_23378_"], ["_23379_"]] },
+    { "mitigation": "tmr", "flip_flops": [["_23236_"]] }
   ]
 }

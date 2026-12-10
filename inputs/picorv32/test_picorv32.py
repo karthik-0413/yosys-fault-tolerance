@@ -1,15 +1,17 @@
 """Run a short RV32I program and test the mixed protections."""
 
-from itertools import combinations
+from itertools import combinations, count
 import json
 import os
 from pathlib import Path
+import re
 
 import cocotb
 from cocotb.handle import Deposit
 from cocotb.triggers import Timer
 
 from examples.yosys_cocotb.support.simulation import hardening_report
+from picorv32_avf import mapped_dffs, sweep_faults
 
 
 PROGRAM = {
@@ -27,16 +29,33 @@ EXPECTED_STORES = [(0x40, 42), (0x44, 43)]  # Result - The program stores 42 at 
 @cocotb.test()
 async def runs_program_and_checks_mixed_protections(dut):
     report = hardening_report()
-    manifest = json.loads(Path(os.environ["HARDENING_MANIFEST"]).read_text())
-    targets = {
-        entry["mitigation"]: [name for [name] in entry["flip_flops"]]
-        for entry in manifest["targets"]
-    }
-    [parity_target] = targets["parity"]
-    [dmr_target] = targets["dmr"]
-    [tmr_target] = targets["tmr"]
     error = getattr(dut, "error", None)
     assert (error is None) == (report is None)
+
+    cells = mapped_dffs(dut)
+    storage = list(cells.values())
+    if report is not None:
+        # Yosys emits the added protection storage as Verilog registers.
+        netlist = Path(os.environ["HARDENING_REPORT"]).with_name("hardened.v").read_text()
+        registers = re.findall(r"^\s*reg\s+(?:\[[^\]]+\]\s+)?(\w+)\s*;", netlist, re.MULTILINE)
+        storage.extend(dut[name] for name in registers)
+    progress_signals = (dut.reg_pc, dut.reg_next_pc, dut.cpu_state, dut.mem_state, dut.mem_ready, dut.mem_rdata)
+
+    def watch_for_loop():
+        seen_markers = set()
+        seen_states = set()
+
+        def check(stores=()):
+            # Accepted stores determine the memory contents. The memory model is
+            # deterministic, so a repeated full state will keep repeating.
+            marker = tuple(str(signal.value) for signal in progress_signals), tuple(stores)
+            if marker in seen_markers:
+                state = marker, tuple(str(bit.value) for bit in storage)
+                assert state not in seen_states, f"CPU got stuck in a loop after stores {stores}"
+                seen_states.add(state)
+            seen_markers.add(marker)
+
+        return check
 
     async def tick():
         dut.clk.value = 0
@@ -62,18 +81,23 @@ async def runs_program_and_checks_mixed_protections(dut):
     async def wait_for_first_fetch():
         await reset_core()
         # Leave mem_ready low so the first request stays pending during injection.
-        for _ in range(40):
+        check_for_loop = watch_for_loop()
+        while True:
             await tick()
             if int(dut.mem_valid.value):
                 assert int(dut.mem_instr.value) == 1
                 assert int(dut.mem_addr.value) == 0
                 return
-        raise AssertionError("The core never requested its first instruction")
+            check_for_loop()
 
-    async def run_program(*, expect_error):
-        memory = {}
-        stores = []
-        for _ in range(200):
+    async def run_program(*, expect_error, checkpoint=None, capture=None):
+        start_cycle, memory, stores = (0, {}, []) if checkpoint is None else checkpoint
+        memory, stores = memory.copy(), stores.copy()
+        check_for_loop = watch_for_loop()
+        for cycle in count(start_cycle):
+            check_for_loop(stores)
+            if capture is not None:
+                capture(cycle, memory, stores)
             valid = int(dut.mem_valid.value)
             dut.mem_ready.value = valid
             if valid:
@@ -98,7 +122,22 @@ async def runs_program_and_checks_mixed_protections(dut):
                 assert int(error.value) == expect_error     # What we expect to see in the error signal
             if stores == EXPECTED_STORES:
                 return      # Both stores done properly, so the program finished successfully
-        raise AssertionError(f"Program timed out after stores {stores}")
+
+    await wait_for_first_fetch()
+    avf_dir = os.environ.get("PICORV32_AVF_DIR")
+    if avf_dir:
+        assert error is None, "Run the AVF sweep on the original mapped PicoRV32"
+        await sweep_faults(dut, cells, run_program, Path(avf_dir))
+        return
+
+    manifest = json.loads(Path(os.environ["HARDENING_MANIFEST"]).read_text())
+    targets = {
+        entry["mitigation"]: [name for [name] in entry["flip_flops"]]
+        for entry in manifest["targets"]
+    }
+    [parity_target] = targets["parity"]
+    [dmr_target] = targets["dmr"]
+    [tmr_target] = targets["tmr"]
 
     async def check_fault(label, output, victims, changed_bits, *, finish_program=False):
         await wait_for_first_fetch()
@@ -119,26 +158,23 @@ async def runs_program_and_checks_mixed_protections(dut):
         dut._log.info("%s passed (%s)", label, ", ".join(victim._path for victim in victims))
 
     # Normal run
-    await wait_for_first_fetch()
     await run_program(expect_error=False)
 
     # Parity test - flip the parity-protected FF and check that the error signal is set
-    await check_fault("Parity original", dut.trap, [dut[parity_target].Q], 1)
+    await check_fault("Parity original", dut.reg_next_pc, [dut[parity_target].Q], 1 << 7)
     # DMR test - flip the DMR-protected FF and check that the error signal is set
-        # 1 << 2 is the bitmask for the DMR-protected FF, which is the 3rd bit (bit index 2)
-    await check_fault("DMR original", dut.reg_next_pc, [dut[dmr_target].Q], 1 << 2)
+    await check_fault("DMR original", dut.reg_pc, [dut[dmr_target].Q], 1)
     # TMR test - flip the TMR-protected FF and check that the error signal is set
-        # 1 << 0 is the bitmask for the TMR-protected FF, which is the 1st bit (bit index 0)
     await check_fault(
-        "TMR original", dut.mem_valid, [dut[tmr_target].Q], int(report is None),
+        "TMR original", dut.cpu_state, [dut[tmr_target].Q], int(report is None),
         finish_program=True,
     )
-    
+
     # Flip each ECC-protected FF and check that the error signal is set
-    ecc_sites = [(dut[name].Q, 1 << bit) for bit, name in enumerate(targets["ecc"])]
+    ecc_sites = [(dut[name].Q, 1 << bit) for bit, name in enumerate(targets["ecc"], start=5)]
     for victim, mask in ecc_sites:
         await check_fault(
-            "ECC data bit", dut.mem_state, [victim], mask if report is None else 0,
+            "ECC data bit", dut.reg_next_pc, [victim], mask if report is None else 0,
             finish_program=True,
         )
 
@@ -146,19 +182,21 @@ async def runs_program_and_checks_mixed_protections(dut):
     if report is not None:
         dmr_replica = dut[report["dmr_replicas"][dmr_target]]
         # DMR test - flip the DMR-protected FF and check that the error signal is set.
-        await check_fault("DMR replica", dut.reg_next_pc, [dmr_replica], 0, finish_program=True)
+        await check_fault("DMR replica", dut.reg_pc, [dmr_replica], 0, finish_program=True)
         for name in report["tmr_replicas"][tmr_target]:
-            await check_fault("TMR replica", dut.mem_valid, [dut[name]], 0, finish_program=True)
+            await check_fault("TMR replica", dut.cpu_state, [dut[name]], 0, finish_program=True)
 
         [ecc_group] = report["ecc_groups"]
         assert ecc_group["targets"] == targets["ecc"]
         # Adding the check bits to the list of ECC sites to test double-bit flips
         for name in ecc_group["check_bits"]:
             victim = dut[name]
-            await check_fault("ECC check bit", dut.mem_state, [victim], 0, finish_program=True)
+            await check_fault("ECC check bit", dut.reg_next_pc, [victim], 0, finish_program=True)
             ecc_sites.append((victim, 0))
         # Test double-bit flips for ECC-protected FFs. The OR is used to combine the bitmasks of the two flipped bits.
         for (first, first_mask), (second, second_mask) in combinations(ecc_sites, 2):
-            await check_fault("ECC double-bit", dut.mem_state, [first, second], first_mask | second_mask)
+            await check_fault(
+                "ECC double-bit", dut.reg_next_pc, [first, second], first_mask | second_mask
+            )
 
     await reset_core()
