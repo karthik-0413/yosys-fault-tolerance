@@ -2,6 +2,66 @@
 
 Open-source tooling for automating fault-tolerant digital design with Yosys.
 
+## Quick start
+
+Run these commands from the repository root. You need Python 3.11, a C++20 compiler to build the Yosys plugin, and `make` to run EQY. On macOS, run `xcode-select --install` if the compiler or `make` is missing.
+
+### 1. Set up Python and cocotb
+
+```sh
+python3.11 -m venv build/yosys_cocotb/venv
+. build/yosys_cocotb/venv/bin/activate
+python -m pip install cocotb==2.0.1
+```
+
+### 2. Set up OSS CAD Suite
+
+OSS CAD Suite provides Tcl-enabled Yosys, `yosys-config`, Icarus Verilog, and EQY. The commands below download the Apple Silicon macOS archive. On another platform, download the matching archive and save it as `build/tools/oss-cad-suite.tgz`. If the suite is already extracted at `build/tools/oss-cad-suite/`, start with the `export PATH` line. [OSS CAD Suite archives](https://github.com/YosysHQ/oss-cad-suite-build/releases/tag/2026-12-07)
+
+```sh
+mkdir -p build/tools
+curl -fL \
+    https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-07/oss-cad-suite-darwin-arm64-20261207.tgz \
+    -o build/tools/oss-cad-suite.tgz
+tar -xzf build/tools/oss-cad-suite.tgz -C build/tools
+export PATH="$PWD/build/tools/oss-cad-suite/bin:$PATH"
+yosys -V
+```
+
+### 3. Harden and test the bundled counter
+
+The counter's mixed manifest points to an already mapped netlist, the matching Liberty library and Verilog cell models, and a cocotb testbench. It applies parity, DMR, TMR, and SEC-DED ECC in a single run.
+
+```sh
+sh examples/yosys_cocotb/commands_hardening.sh inputs/counter/enabled_counter.mixed.targets.json
+```
+
+The launcher runs the baseline test, adds the protection, runs the hardened test, and measures area. It saves `hardened.v`, `mixed_groups.json`, the area reports, and the test logs under `build/mitigation_runs/counter/enabled_counter.mixed.targets/`. Add `--visuals` to export schematics.
+
+### 4. Check equivalence with EQY
+
+```sh
+sh examples/eqy/commands_eqy.sh examples/eqy/enabled_counter.eqy
+```
+
+The hardening run generates this config. EQY compares the original outputs in fault-free operation and excludes the added `error` output. A successful proof writes `build/eqy/enabled_counter/PASS`.
+
+### Run setup, hardening, and EQY with one script
+
+`full_run.sh` creates or activates the Python environment, installs cocotb, sets up the local OSS CAD Suite from the archive if needed, and runs hardening and EQY. Its default is the [PicoRV32 mixed benchmark](inputs/picorv32/README.md).
+
+```sh
+sh full_run.sh
+```
+
+To switch designs, set the manifest path and the matching top module name.
+
+```sh
+HARDENING_MANIFEST=inputs/counter/enabled_counter.mixed.targets.json \
+TOP_MODULE=enabled_counter \
+sh full_run.sh
+```
+
 See the [benchmark comparison](results/comparison.md) for cell area and fault results across all four mitigation techniques.
 
 ## Harden your own design
@@ -20,7 +80,7 @@ The launcher also generates an EQY config at `examples/eqy/<top>.eqy`. If you ru
 sh examples/eqy/commands_eqy.sh examples/eqy/my_top.eqy
 ```
 
-To run your own cocotb tests before and after hardening, install the test dependencies using the [setup commands](docs/commands.md) and add `cocotb_test` to the manifest. It accepts one Python file path or an array of paths relative to `inputs/`. Each file gets a simulation and log per phase, such as `baseline_cocotb_1.log` and `hardened_cocotb_1.log`. A file passes when at least one test runs and all tests that run pass. The launcher stops before hardening if the baseline tests fail.
+To run your own cocotb tests before and after hardening, follow the [quick start](#quick-start) and add `cocotb_test` to the manifest. It accepts one Python file path or an array of paths relative to `inputs/`. Each file gets a simulation and log per phase, such as `baseline_cocotb_1.log` and `hardened_cocotb_1.log`. A file passes when at least one test runs and all tests that run pass. The launcher stops before hardening if the baseline tests fail.
 
 ```json
 "cocotb_test": ["my_design/test_reset.py", "my_design/test_operation.py"]
@@ -40,7 +100,7 @@ The whole-circuit counter experiment writes its schematics under `build/yosys_tm
 
 ## Parity benchmarks
 
-Set up your Python virtual environment using the [command list](docs/commands.md), then run from the repository root:
+Follow the [quick start](#quick-start) to set up your environment. Then run these commands from the repository root.
 
 ```sh
 sh examples/yosys_cocotb/commands_hardening.sh counter parity
