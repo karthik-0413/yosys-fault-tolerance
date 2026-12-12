@@ -1,0 +1,11 @@
+{
+  "netlist": "flattened/two_counters.v",
+  "top": "two_counters",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "flattened/test_two_counters.py",
+  "reset": { "port": "reset", "active_level": 1 },
+  "targets": [
+    { "flip_flops": [["u_counter_a._38_"]] }
+  ]
+}

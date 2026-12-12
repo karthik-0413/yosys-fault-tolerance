@@ -1,0 +1,15 @@
+[gold]
+read_verilog inputs/cells/cmos_cells.v inputs/fsm/job_fsm.v
+prep -top job_fsm -flatten
+
+[gate]
+read_verilog inputs/cells/cmos_cells.v build/fsm_benchmark/parity_cpp/hardened.v
+delete -output job_fsm/w:error
+prep -top job_fsm -flatten
+
+[collect job_fsm]
+group /^(state|busy|done)$/
+
+[strategy simple]
+use sat
+depth 5

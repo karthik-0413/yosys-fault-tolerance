@@ -1,0 +1,4 @@
+/build*/
+/.codex/
+/.vscode/
+/examples/eqy/*.eqy

@@ -1,0 +1,14 @@
+{
+  "netlist": "mac/mac.v",
+  "top": "mac",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "mac/test_mac.py",
+  "reset": { "port": "reset", "active_level": 1 },
+  "targets": [
+    { "mitigation": "parity", "flip_flops": [["_516_"], ["_517_"]] },
+    { "mitigation": "ecc", "flip_flops": [["_518_"], ["_519_"]] },
+    { "mitigation": "dmr", "flip_flops": [["_520_"], ["_521_"]] },
+    { "mitigation": "tmr", "flip_flops": [["_522_"], ["_523_"]] }
+  ]
+}

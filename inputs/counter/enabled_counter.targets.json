@@ -1,0 +1,17 @@
+{
+  "netlist": "counter/enabled_counter.v",
+  "top": "enabled_counter",
+  "liberty": "cells/cmos_cells.lib",
+  "simulation_models": ["cells/cmos_cells.v"],
+  "cocotb_test": "counter/test_counter.py",
+  "reset": {
+    "port": "reset",
+    "active_level": 1
+  },
+  "targets": [
+    { "flip_flops": [["_38_"]] },
+    { "flip_flops": [["_39_"]] },
+    { "flip_flops": [["_40_"]] },
+    { "flip_flops": [["_41_"]] }
+  ]
+}
